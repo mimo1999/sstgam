@@ -498,7 +498,10 @@ class _SSTGAMBase(BaseEstimator):
 
         The per-time level of the surface is not identified by the data (adding a function of time alone
         that sums to zero over time leaves every prediction unchanged), so ``center_time=True`` removes the
-        mean over the training cells at each time: use it to read or plot a surface.
+        mean over the training cells at each time: use it to read or plot a surface. This holds in complete data.
+        With a mask and no missing effects the per-time level is identified (it is the effect of being measured),
+        and with missing effects only ``s - u`` is, so ``center_time=True`` then drops part of what the model
+        predicts with: read ``contrast_surface`` instead.
         With ``return_interval=True``, returns ``(lower, mean, upper)``, a pointwise 95% Bayesian band from
         the penalised posterior covariance. It is conditional on the smoothing parameters and ignores
         penalisation bias, so expect under-coverage at extreme values and where the surface is steep;
@@ -513,6 +516,24 @@ class _SSTGAMBase(BaseEstimator):
             feature_index, normalized_values, normalized_time, return_interval=return_interval,
             center_time=center_time,
         )
+
+    def contrast_surface(self, feature: str, values, time_coordinates, return_interval: bool = False) -> _Effect:
+        """Measured at ``values`` against not measured, at each time: ``s_f(x, tau) - u_f(tau)`` on the link scale.
+
+        With ``missing_effects`` on, adding a function of time ``g(tau)`` to both ``s_f`` and ``u_f`` (and
+        subtracting ``sum_t g(tau_t)`` from the intercept) leaves every prediction unchanged, so ``temporal_surface``
+        and ``missing_surface`` are not separately identified and only this difference is. Without missing effects
+        ``u_f = 0`` and the contrast equals the uncentred ``temporal_surface``. It is not centred over time:
+        ``center_time=True`` in ``temporal_surface`` shifts ``s_f`` and not ``u_f`` and so changes the contrast.
+        With ``return_interval=True``, returns ``(lower, mean, upper)``, a pointwise 95% Bayesian band that uses the
+        joint posterior covariance of the surface and the not-measured effect. Spline method only.
+        """
+        if self.method != "spline":
+            raise ValueError("contrast_surface is only available when method='spline'.")
+        feature_index = self._temporal_index(feature)
+        return self.model_.contrast_surface_normalized(
+            feature_index, self.model_.normalize_values(feature_index, values),
+            self.model_.normalize_time(time_coordinates), return_interval=return_interval)
 
     def static_effect(self, feature: str, values, return_interval: bool = False) -> _Effect:
         """Return the fitted effect of a static covariate at ``values`` on the link scale.

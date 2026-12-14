@@ -684,6 +684,18 @@ class SharedShapeTemporalGAMBoost:
             self._surface_covariance = [t.basis @ covariance[lo:hi, lo:hi] @ t.basis.T
                                         for t, lo, hi in zip(terms, offsets[:-1], offsets[1:])
                                         if t.kind == "temporal"]
+            # Joint covariance of each surface with its "not measured" effect, for the contrast band
+            # (additive: nothing in the fit reads it).
+            self._contrast_covariance = None
+            if self.missing_effects:
+                spans = {(t.kind, t.index): (t, lo, hi) for t, lo, hi in zip(terms, offsets[:-1], offsets[1:])}
+                self._contrast_covariance = []
+                for k in range(n_features):
+                    s_term, s_lo, s_hi = spans[("temporal", k)]
+                    u_term, u_lo, u_hi = spans[("missing", 0 if self.missing_effects == "pooled" else k)]
+                    picked = np.r_[s_lo:s_hi, u_lo:u_hi]
+                    basis = block_diag(s_term.basis, u_term.basis)
+                    self._contrast_covariance.append(basis @ covariance[np.ix_(picked, picked)] @ basis.T)
             self._intercept = float(np.mean(self._bagged_intercepts))
             self._temporal_coefficients = np.mean(self._bagged_temporal_coefficients, axis=0)
             self._static_coefficients = (None if static_design is None
@@ -801,9 +813,11 @@ class SharedShapeTemporalGAMBoost:
         rows = value_part[:, :, :, None] * time_basis[None, :, None, :]
         return rows.reshape(len(value_basis), len(time_basis), -1)
 
-    def _band(self, feature_index: int, rows: np.ndarray, mean: np.ndarray):
+    def _band(self, feature_index: int, rows: np.ndarray, mean: np.ndarray, covariance=None):
         """Pointwise 95% Bayesian band ``(lower, mean, upper)`` for linear functionals ``rows`` of the surface."""
-        variance = np.einsum("...j,jk,...k->...", rows, self._surface_covariance[feature_index], rows)
+        if covariance is None:
+            covariance = self._surface_covariance[feature_index]
+        variance = np.einsum("...j,jk,...k->...", rows, covariance, rows)
         half = 1.96 * np.sqrt(np.maximum(variance, 0.0))
         return mean - half, mean, mean + half
 
@@ -819,6 +833,24 @@ class SharedShapeTemporalGAMBoost:
         rows = self._surface_functional(feature_index, value_grid, normalized_time_grid, center_time)
         mean = rows @ self._temporal_coefficients[feature_index]
         return self._band(feature_index, rows, mean) if return_interval else mean
+
+    def contrast_surface_normalized(self, feature_index: int, value_grid, normalized_time_grid,
+                                    return_interval: bool = False):
+        """``s_f(x, tau) - u_f(tau)``: measured at ``x`` against not measured (``u = 0`` without missing effects).
+
+        Adding any ``g(tau)`` to ``s_f`` and ``u_f`` (and subtracting ``sum_t g(tau_t)`` from the intercept) leaves
+        every prediction unchanged, so ``s_f`` and ``u_f`` are not separately identified; this difference is.
+        The surface is not centred over time, since centring would move ``s_f`` and not ``u_f``.
+        """
+        if self._missing_coefficients is None:
+            return self.temporal_surface_normalized(feature_index, value_grid, normalized_time_grid, return_interval)
+        rows = self._surface_functional(feature_index, value_grid, normalized_time_grid, False)
+        time_basis = basis_design(self.basis, np.asarray(normalized_time_grid, dtype=np.float32),
+                                  self._time_basis_a, self._time_basis_b)
+        joint = np.concatenate([rows, -np.broadcast_to(time_basis[None], (rows.shape[0], *time_basis.shape))], axis=-1)
+        mean = joint @ np.concatenate([self._temporal_coefficients[feature_index], self._missing_coefficients[feature_index]])
+        return (self._band(feature_index, joint, mean, self._contrast_covariance[feature_index])
+                if return_interval else mean)
 
     def mean_value_effect_normalized(self, feature_index: int, value_grid, return_interval: bool = False):
         """Value effect averaged over time (a linear functional, so it gets the same Bayesian band)."""

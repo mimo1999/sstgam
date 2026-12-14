@@ -619,3 +619,31 @@ def test_ratio_channel_uses_fit_time_floors_and_falls_back_on_discrete_features(
     np.testing.assert_allclose(values[:, 2, 1], (X.flag_1 - X.flag_0).to_numpy())
     model.predict_proba(X.iloc[:5] * 3.0)
     np.testing.assert_array_equal(floors, model._ratio_floors)  # prediction never refits the floors
+
+
+def test_contrast_surface_is_invariant_to_the_unidentified_time_shift(longitudinal_data):
+    import copy
+    X, y = longitudinal_data
+    model = SSTGAM(outer_bags=1, missing_effects=True, n_time_bases=3, random_state=0).fit(X, y)
+    times = [0, 4]
+    grid = np.linspace(-1.0, 1.0, 7)
+    contrast = model.contrast_surface("signal", grid, times)
+    np.testing.assert_allclose(contrast, model.temporal_surface("signal", grid, times) - model.missing_surface("signal", times)[None, :])
+    lower, mean, upper = model.contrast_surface("signal", grid, times, return_interval=True)
+    np.testing.assert_array_equal(mean, contrast)
+    assert (lower <= mean).all() and (mean <= upper).all() and (upper > lower).all()
+
+    # s + g(tau), u + g(tau), intercept - sum_t g(tau_t): every prediction and the contrast stay the same.
+    shifted = copy.deepcopy(model)
+    backend, gamma = shifted.model_, np.array([0.7, -0.4, 1.1])
+    backend._temporal_coefficients = backend._temporal_coefficients + np.tile(gamma, backend.n_value_bases)[None, :]
+    backend._missing_coefficients = backend._missing_coefficients + gamma[None, :]
+    backend._intercept -= float((backend._time_basis @ gamma).sum())
+    np.testing.assert_allclose(shifted.decision_function(X), model.decision_function(X), atol=1e-5)  # float32 basis
+    np.testing.assert_allclose(shifted.contrast_surface("signal", grid, times), contrast, atol=1e-5)
+    assert not np.allclose(shifted.temporal_surface("signal", grid, times), model.temporal_surface("signal", grid, times))
+
+    plain = SSTGAM(outer_bags=1, n_time_bases=3, random_state=0).fit(X, y)  # no missing effects: u = 0
+    np.testing.assert_allclose(plain.contrast_surface("signal", grid, times), plain.temporal_surface("signal", grid, times))
+    with pytest.raises(ValueError, match="spline"):
+        SSTGAM(method="tree", max_rounds=5).fit(X, y).contrast_surface("signal", grid, times)
