@@ -643,8 +643,8 @@ class SSTGAM(ClassifierMixin, _SSTGAMBase):
         feature is measured more or less often depending on the outcome)
         through the existing static-effect pathway, without asserting
         anything about which times or features that applies to. Off by
-        default; see ``ARCHITECTURE.md`` for the missingness assumption this
-        opts out of.
+        default, in which case unobserved cells are assumed to carry no
+        information about the outcome.
     static_columns : list of str, optional
         Column names to treat as static even though they end in ``_<number>``
         (e.g. ``icd_10``).
