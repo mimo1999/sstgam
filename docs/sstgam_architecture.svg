@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1420" viewBox="0 0 1280 1420" role="img" aria-labelledby="title desc">
+  <title id="title">SSTGAM forward architecture</title>
+  <desc id="desc">For each feature, observed values at multiple times are evaluated by that feature's own shared value-by-time shape function. The masked cell contributions are summed to one feature contribution. Feature contributions, an intercept, and optional static, missingness, and pairwise terms are summed to a link-scale score and transformed to the outcome prediction. A shared shape can be parameterized by a tensor-product spline or a value-bin-by-time boosted table.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5.5 L0,11 Z" fill="#485a70"/>
+    </marker>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 36px 'Segoe UI', Arial, sans-serif; fill: #53317f; }
+      .subtitle { font: 500 20px 'Segoe UI', Arial, sans-serif; fill: #53317f; }
+      .lead { font: 400 17px 'Segoe UI', Arial, sans-serif; fill: #314255; }
+      .head { font: 700 19px 'Segoe UI', Arial, sans-serif; fill: #263b52; }
+      .body { font: 400 16px 'Segoe UI', Arial, sans-serif; fill: #2d4055; }
+      .small { font: 400 14px 'Segoe UI', Arial, sans-serif; fill: #526477; }
+      .math { font: 600 19px 'Cambria Math', 'Times New Roman', serif; fill: #26354b; }
+      .box { fill: #fbf9fd; stroke: #8062a1; stroke-width: 2; rx: 13; }
+      .contrib { fill: #f4f0fa; stroke: #8062a1; stroke-width: 2; rx: 13; }
+      .surface { fill: #faf8fd; stroke: #755796; stroke-width: 2; rx: 13; }
+      .cell { fill: #f7f5fa; stroke: #9a86b2; stroke-width: 1.7; rx: 9; }
+      .missing { fill: #f3f5f7; stroke: #a6b0bc; stroke-width: 1.6; stroke-dasharray: 5 4; rx: 9; }
+      .sum { fill: #f7f7fa; stroke: #536a81; stroke-width: 2; rx: 13; }
+      .optional { fill: #f2f7fb; stroke: #7598b6; stroke-width: 1.8; rx: 12; }
+      .estimator { fill: #f4f8f7; stroke: #6c9c91; stroke-width: 1.6; rx: 10; }
+      .arrow { stroke: #485a70; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .guide { stroke: #9b89b0; stroke-width: 1.5; stroke-dasharray: 7 7; fill: none; }
+      .brace { stroke: #566679; stroke-width: 1.5; fill: none; }
+    </style>
+  </defs>
+  <rect class="bg" width="1280" height="1420"/>
+
+  <text class="title" x="640" y="54" text-anchor="middle">SSTGAM</text>
+  <text class="subtitle" x="640" y="84" text-anchor="middle">Shared-Shape Temporal Generalized Additive Model</text>
+  <text class="lead" x="640" y="117" text-anchor="middle">One feature-specific value-by-time shape function, shared across that feature's observed time cells</text>
+
+  <!-- Prediction and additive aggregation -->
+  <rect class="box" x="435" y="148" width="410" height="75"/>
+  <text class="head" x="640" y="179" text-anchor="middle">Prediction</text>
+  <text class="math" x="640" y="207" text-anchor="middle">μ̂ᵢ = g⁻¹(ηᵢ)</text>
+  <path class="arrow" d="M640 270 L640 228"/>
+
+  <rect class="sum" x="320" y="274" width="640" height="120"/>
+  <text class="head" x="640" y="308" text-anchor="middle">Additive link-scale score</text>
+  <text class="math" x="640" y="341" text-anchor="middle">ηᵢ = β₀ + Σ_f Cᵢf + Σⱼ hⱼ(zᵢⱼ)</text>
+  <text class="math" x="640" y="372" text-anchor="middle">+ optional missingness terms + optional pair terms</text>
+
+  <!-- Feature contribution layer -->
+  <path class="arrow" d="M640 438 L640 399"/>
+  <path class="guide" d="M205 455 L1075 455"/>
+  <text class="small" x="640" y="428" text-anchor="middle">sum feature-level contributions</text>
+
+  <rect class="contrib" x="65" y="468" width="300" height="91"/>
+  <text class="head" x="215" y="501" text-anchor="middle">Feature / lab 1</text>
+  <text class="math" x="215" y="535" text-anchor="middle">Cᵢ₁ = Σ_t mᵢ₁t s₁(xᵢ₁t, τₜ)</text>
+
+  <rect class="contrib" x="490" y="468" width="300" height="91"/>
+  <text class="head" x="640" y="501" text-anchor="middle">Feature / lab f</text>
+  <text class="math" x="640" y="535" text-anchor="middle">Cᵢf = Σ_t mᵢft s_f(xᵢft, τₜ)</text>
+
+  <rect class="contrib" x="915" y="468" width="300" height="91"/>
+  <text class="head" x="1065" y="501" text-anchor="middle">Feature / lab F</text>
+  <text class="math" x="1065" y="535" text-anchor="middle">CᵢF = Σ_t mᵢFt s_F(xᵢFt, τₜ)</text>
+  <text class="head" x="425" y="523" text-anchor="middle">···</text>
+  <text class="head" x="850" y="523" text-anchor="middle">···</text>
+  <path class="arrow" d="M215 468 L215 414 L320 360"/>
+  <path class="arrow" d="M640 468 L640 398"/>
+  <path class="arrow" d="M1065 468 L1065 414 L960 360"/>
+
+  <!-- Feature-specific shared shape function layer -->
+  <path class="arrow" d="M215 663 L215 565"/>
+  <path class="arrow" d="M640 663 L640 565"/>
+  <path class="arrow" d="M1065 663 L1065 565"/>
+  <rect class="surface" x="65" y="666" width="300" height="174"/>
+  <text class="head" x="215" y="697" text-anchor="middle">Shared temporal shape</text>
+  <text class="body" x="215" y="724" text-anchor="middle">for feature 1 only</text>
+  <text class="math" x="215" y="756" text-anchor="middle">s₁(x, τ)</text>
+  <text class="small" x="215" y="783" text-anchor="middle">spline: bₓᵀ Θ₁ bₜ</text>
+  <text class="small" x="215" y="809" text-anchor="middle">or tree: A₁[b₁(x), t]</text>
+
+  <rect class="surface" x="490" y="666" width="300" height="174"/>
+  <text class="head" x="640" y="697" text-anchor="middle">Shared temporal shape</text>
+  <text class="body" x="640" y="724" text-anchor="middle">for feature f only</text>
+  <text class="math" x="640" y="756" text-anchor="middle">s_f(x, τ)</text>
+  <text class="small" x="640" y="783" text-anchor="middle">spline: bₓᵀ Θ_f bₜ</text>
+  <text class="small" x="640" y="809" text-anchor="middle">or tree: A_f[b_f(x), t]</text>
+
+  <rect class="surface" x="915" y="666" width="300" height="174"/>
+  <text class="head" x="1065" y="697" text-anchor="middle">Shared temporal shape</text>
+  <text class="body" x="1065" y="724" text-anchor="middle">for feature F only</text>
+  <text class="math" x="1065" y="756" text-anchor="middle">s_F(x, τ)</text>
+  <text class="small" x="1065" y="783" text-anchor="middle">spline: bₓᵀ Θ_F bₜ</text>
+  <text class="small" x="1065" y="809" text-anchor="middle">or tree: A_F[b_F(x), t]</text>
+  <path class="guide" d="M365 738 L490 738"/>
+  <path class="guide" d="M790 738 L915 738"/>
+  <text class="small" x="427" y="725" text-anchor="middle">same form</text>
+  <text class="small" x="852" y="725" text-anchor="middle">same form</text>
+
+  <!-- Longitudinal measurements per feature -->
+  <path class="arrow" d="M215 1020 L215 845"/>
+  <path class="arrow" d="M640 1020 L640 845"/>
+  <path class="arrow" d="M1065 1020 L1065 845"/>
+  <text class="small" x="640" y="980" text-anchor="middle">each observed value-time cell is evaluated by its feature's same s_f(x,τ); mᵢft masks absent values</text>
+
+  <g>
+    <rect class="cell" x="67" y="1032" width="85" height="88"/><text class="small" x="109" y="1062" text-anchor="middle">time τ₁</text><text class="math" x="109" y="1098" text-anchor="middle">xᵢ₁₁</text>
+    <rect class="cell" x="165" y="1032" width="85" height="88"/><text class="small" x="207" y="1062" text-anchor="middle">time τ₂</text><text class="math" x="207" y="1098" text-anchor="middle">xᵢ₁₂</text>
+    <text class="head" x="273" y="1085" text-anchor="middle">···</text>
+    <rect class="cell" x="290" y="1032" width="70" height="88"/><text class="small" x="325" y="1062" text-anchor="middle">time τT</text><text class="math" x="325" y="1098" text-anchor="middle">xᵢ₁T</text>
+
+    <rect class="cell" x="492" y="1032" width="85" height="88"/><text class="small" x="534" y="1062" text-anchor="middle">time τ₁</text><text class="math" x="534" y="1098" text-anchor="middle">xᵢf1</text>
+    <rect class="missing" x="590" y="1032" width="85" height="88"/><text class="small" x="632" y="1062" text-anchor="middle">time τ₂</text><text class="body" x="632" y="1097" text-anchor="middle">missing</text>
+    <text class="head" x="698" y="1085" text-anchor="middle">···</text>
+    <rect class="cell" x="715" y="1032" width="70" height="88"/><text class="small" x="750" y="1062" text-anchor="middle">time τT</text><text class="math" x="750" y="1098" text-anchor="middle">xᵢfT</text>
+
+    <rect class="cell" x="917" y="1032" width="85" height="88"/><text class="small" x="959" y="1062" text-anchor="middle">time τ₁</text><text class="math" x="959" y="1098" text-anchor="middle">xᵢF1</text>
+    <rect class="cell" x="1015" y="1032" width="85" height="88"/><text class="small" x="1057" y="1062" text-anchor="middle">time τ₂</text><text class="math" x="1057" y="1098" text-anchor="middle">xᵢF2</text>
+    <text class="head" x="1123" y="1085" text-anchor="middle">···</text>
+    <rect class="cell" x="1140" y="1032" width="70" height="88"/><text class="small" x="1175" y="1062" text-anchor="middle">time τT</text><text class="math" x="1175" y="1098" text-anchor="middle">xᵢFT</text>
+  </g>
+
+  <path class="brace" d="M65 1140 Q65 1154 81 1154 L349 1154 Q365 1154 365 1140"/>
+  <path class="brace" d="M490 1140 Q490 1154 506 1154 L774 1154 Q790 1154 790 1140"/>
+  <path class="brace" d="M915 1140 Q915 1154 931 1154 L1199 1154 Q1215 1154 1215 1140"/>
+  <text class="body" x="215" y="1183" text-anchor="middle">all time cells for feature 1</text>
+  <text class="body" x="640" y="1183" text-anchor="middle">all time cells for feature f</text>
+  <text class="body" x="1065" y="1183" text-anchor="middle">all time cells for feature F</text>
+
+  <!-- Inputs and optional additive routes -->
+  <rect class="box" x="260" y="1220" width="760" height="76"/>
+  <text class="head" x="640" y="1251" text-anchor="middle">Patient i: longitudinal measurements for each feature / lab</text>
+  <text class="small" x="640" y="1278" text-anchor="middle">Sparse and irregular cells remain missing; no within-model interpolation is applied</text>
+  <path class="arrow" d="M640 1217 L640 1193"/>
+
+  <rect class="optional" x="65" y="1320" width="1150" height="72"/>
+  <text class="body" x="640" y="1348" text-anchor="middle">Optional routes into the additive score: static effects hⱼ(zᵢⱼ) • not-measured effects (1−mᵢft)u_f(τₜ) • selected pair effects q_ab</text>
+  <text class="small" x="640" y="1375" text-anchor="middle">These add-ons are opt-in; the baseline architecture is the sum of the masked feature contributions and intercept.</text>
+  <path class="arrow" d="M65 1356 L31 1356 L31 334 L312 334"/>
+  <text class="small" x="22" y="855" text-anchor="middle" transform="rotate(-90 22 855)">optional terms join additive score</text>
+</svg>
