@@ -1,5 +1,10 @@
 # SSTGAM
 
+[![PyPI](https://img.shields.io/pypi/v/sstgam)](https://pypi.org/project/sstgam/)
+[![Python](https://img.shields.io/pypi/pyversions/sstgam)](https://pypi.org/project/sstgam/)
+[![CI](https://github.com/mimo1999/sstgam/actions/workflows/ci.yml/badge.svg)](https://github.com/mimo1999/sstgam/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mimo1999/sstgam/blob/main/LICENSE)
+
 **Shared-Shape Temporal Generalized Additive Model**: an interpretable model
 for outcomes driven by features measured repeatedly over time (labs, vitals,
 sensor readings). It provides a binary classifier (`SSTGAM`) and a regressor
