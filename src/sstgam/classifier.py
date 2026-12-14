@@ -22,6 +22,9 @@ _TEMPORAL_COLUMN_PATTERN = re.compile(r"^(.+)_(\d+(?:\.\d+)?)$")
 _Effect = np.ndarray | tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
+_CONTEXT_CHANNELS = ("change", "ratio", "staleness")
+_RATIO_MIN_LEVELS = 20  # fewer distinct values: treated as discrete, so "ratio" falls back to the difference
+
 class Explanation(NamedTuple):
     """Per-row additive breakdown of the linear predictor (log-odds for ``SSTGAM``).
 
@@ -219,8 +222,10 @@ class _SSTGAMBase(BaseEstimator):
 
         Cells are visited in chronological order (``context_order``) and every channel at a cell uses only that
         cell and strictly earlier ones, so nothing looks ahead. ``"change"``: at an observed cell with an earlier
-        observation, the value minus the previous observed value. ``"staleness"``: at every cell from the first
-        observation on, the time since the last observation (0 at an observed cell).
+        observation, the value minus the previous observed value. ``"ratio"``: the same cells, the log ratio to the
+        previous observed value for a continuous non-negative feature (values floored at the feature's 1st percentile
+        in the training data, or its smallest positive value) and the difference otherwise. ``"staleness"``: at every
+        cell from the first observation on, the time since the last observation (0 at an observed cell).
         """
         n_samples, n_features, n_times = values.shape
         ids = np.asarray(self.time_ids_, dtype=np.float64)
@@ -230,6 +235,12 @@ class _SSTGAMBase(BaseEstimator):
         has_previous = np.zeros((n_samples, n_features), dtype=bool)
         change = np.zeros_like(values)
         change_seen = np.zeros_like(values)
+        ratio = np.zeros_like(values)
+        if "ratio" in self.context_channels:
+            if self._ratio_floors is None:
+                self._ratio_floors = self._fit_ratio_floors(values, observed)
+            floors = self._ratio_floors
+            safe_floors = np.nan_to_num(floors, nan=1.0)
         stale = np.zeros_like(values)
         stale_seen = np.zeros_like(values)
         for t in order:
@@ -237,16 +248,29 @@ class _SSTGAMBase(BaseEstimator):
             usable = seen & has_previous
             change[:, :, t] = np.where(usable, values[:, :, t] - last_value, 0.0)
             change_seen[:, :, t] = usable
+            if "ratio" in self.context_channels:
+                logged = np.log(np.maximum(values[:, :, t], safe_floors) / np.maximum(last_value, safe_floors))
+                ratio[:, :, t] = np.where(usable, np.where(np.isnan(floors), values[:, :, t] - last_value, logged), 0.0)
             known = seen | has_previous
             stale[:, :, t] = np.where(known & ~seen, np.abs(ids[t] - last_time), 0.0)
             stale_seen[:, :, t] = known
             last_value = np.where(seen, values[:, :, t], last_value)
             last_time = np.where(seen, ids[t], last_time)
             has_previous |= seen
-        channels = {"change": (change, change_seen), "staleness": (stale, stale_seen)}
-        chosen = [name for name in ("change", "staleness") if name in self.context_channels]
+        channels = {"change": (change, change_seen), "ratio": (ratio, change_seen), "staleness": (stale, stale_seen)}
+        chosen = [name for name in _CONTEXT_CHANNELS if name in self.context_channels]
         return (np.concatenate([channels[name][0] for name in chosen], axis=1),
                 np.concatenate([channels[name][1] for name in chosen], axis=1))
+
+    @staticmethod
+    def _fit_ratio_floors(values: np.ndarray, observed: np.ndarray) -> np.ndarray:
+        """Per-feature floor for ``"ratio"``, NaN where the feature falls back to the difference."""
+        floors = np.full(values.shape[1], np.nan, dtype=np.float32)
+        for index in range(values.shape[1]):
+            seen = np.sort(values[:, index, :][observed[:, index, :] > 0])
+            if seen.size and seen[0] >= 0 and np.unique(seen).size > _RATIO_MIN_LEVELS:
+                floors[index] = max(seen[seen.size // 100], seen[seen > 0][0])
+        return floors
 
     def _fit(self, matrix: np.ndarray, names: list[str], target: np.ndarray, sample_weight) -> None:
         self._validate_hyperparameters()
@@ -281,8 +305,9 @@ class _SSTGAMBase(BaseEstimator):
         })
         self._base_features_ = list(self.temporal_features_)
         self.temporal_features_ = self._base_features_ + [
-            f"{name} [{channel}]" for channel in ("change", "staleness") if channel in self.context_channels
+            f"{name} [{channel}]" for channel in _CONTEXT_CHANNELS if channel in self.context_channels
             for name in self._base_features_]
+        self._ratio_floors = None
 
         values, observed, static_values = self._build_tensors(matrix)
         if self.missing_effects and self.include_missingness_indicators:
@@ -390,9 +415,9 @@ class _SSTGAMBase(BaseEstimator):
             raise ValueError("min_leaf_hessian must be non-negative.")
         if self.min_gain < 0:
             raise ValueError("min_gain must be non-negative.")
-        unknown = set(self.context_channels) - {"change", "staleness"}
+        unknown = set(self.context_channels) - set(_CONTEXT_CHANNELS)
         if unknown:
-            raise ValueError(f"context_channels must be drawn from 'change' and 'staleness', got {sorted(unknown)}")
+            raise ValueError(f"context_channels must be drawn from {_CONTEXT_CHANNELS}, got {sorted(unknown)}")
         if self.context_order not in {"ascending", "descending"}:
             raise ValueError(f"context_order must be 'ascending' or 'descending', got {self.context_order!r}")
         if self.bin_edges not in {"quantile", "distinct"}:
@@ -676,10 +701,11 @@ class SSTGAM(ClassifierMixin, _SSTGAMBase):
     min_leaf_hessian, max_leaves : optional
         Tree method: the smallest total curvature a leaf may hold, and the
         largest number of leaves per tree update.
-    context_channels : iterable of {"change", "staleness"}, default=()
+    context_channels : iterable of {"change", "ratio", "staleness"}, default=()
         History-relative channels added as extra temporal terms, each with its own value-by-time surface and
-        named ``"<feature> [change]"`` / ``"<feature> [staleness]"``. ``"change"`` is the value minus the
-        previous observed value; ``"staleness"`` is the time since the last observation (0 when observed). A cell
+        named ``"<feature> [change]"`` etc. ``"change"`` is the value minus the previous observed value;
+        ``"ratio"`` is the log ratio to it for continuous non-negative features (the difference otherwise);
+        ``"staleness"`` is the time since the last observation (0 when observed). A cell
         uses only itself and strictly earlier cells.
     context_order : {"ascending", "descending"}, default="ascending"
         Whether larger time ids are later (``"ascending"``) or earlier (``"descending"``, e.g. lag-indexed

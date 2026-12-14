@@ -597,3 +597,25 @@ def test_invalid_context_settings_are_rejected():
         SSTGAM(context_channels=("trend",)).fit(X, y)
     with pytest.raises(ValueError, match="context_order"):
         SSTGAM(context_channels=("change",), context_order="sideways").fit(X, y)
+
+
+def test_ratio_channel_uses_fit_time_floors_and_falls_back_on_discrete_features():
+    rng = np.random.RandomState(0)
+    n = 400
+    level = np.exp(rng.normal(size=n))
+    X = pd.DataFrame({"lab_0": level, "lab_1": level * 2.0, "lab_2": level * 2.0 * 0.5,
+                      "flag_0": rng.randint(0, 2, n).astype(float), "flag_1": rng.randint(0, 2, n).astype(float),
+                      "flag_2": rng.randint(0, 2, n).astype(float)})
+    y = (level > 1).astype(int)
+    model = SSTGAM(outer_bags=1, context_channels=("ratio",)).fit(X, y)
+    assert model.temporal_features_[2:] == ["flag [ratio]", "lab [ratio]"]
+    values, _, _ = model._build_tensors(X.to_numpy(dtype=float))
+    floors = model._ratio_floors.copy()
+    above = level > floors[1]  # below the floor the ratio is clipped towards 0
+    assert above.mean() > 0.95
+    np.testing.assert_allclose(values[above, 3, 1], np.log(2.0), atol=1e-5)
+    np.testing.assert_allclose(values[above, 3, 2], -np.log(2.0), atol=1e-5)
+    assert np.isnan(floors[0])  # binary flag: difference, not a ratio
+    np.testing.assert_allclose(values[:, 2, 1], (X.flag_1 - X.flag_0).to_numpy())
+    model.predict_proba(X.iloc[:5] * 3.0)
+    np.testing.assert_array_equal(floors, model._ratio_floors)  # prediction never refits the floors
